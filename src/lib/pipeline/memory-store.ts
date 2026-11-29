@@ -59,6 +59,8 @@ export function defaultSettings(workspaceId: string, overrides: Partial<Workspac
     text_model: null,
     research_model: null,
     image_model: null,
+    byline_name: null,
+    byline_bio: "",
     ...overrides,
   };
 }

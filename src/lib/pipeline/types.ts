@@ -122,6 +122,9 @@ export interface WorkspaceSettings {
   text_model: string | null;
   research_model: string | null;
   image_model: string | null;
+  /** Author name shown on articles; applied to the WordPress account EditorialOS publishes through. */
+  byline_name: string | null;
+  byline_bio: string;
 }
 
 export interface WordPressConnectionInfo {

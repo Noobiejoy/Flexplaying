@@ -6,6 +6,8 @@ export interface NewsArticleInput {
   datePublished: string;
   dateModified: string;
   authorName: string;
+  /** The author is a named person (a byline) rather than the publication. */
+  authorIsPerson?: boolean;
   publisherName: string;
   section: string;
   keywords: string[];
@@ -20,7 +22,7 @@ export function buildNewsArticle(a: NewsArticleInput): Record<string, unknown> {
     description: a.description,
     datePublished: a.datePublished,
     dateModified: a.dateModified,
-    author: [{ "@type": "Organization", name: a.authorName }],
+    author: [{ "@type": a.authorIsPerson ? "Person" : "Organization", name: a.authorName }],
     publisher: { "@type": "Organization", name: a.publisherName },
     articleSection: a.section,
     keywords: a.keywords.join(", "),

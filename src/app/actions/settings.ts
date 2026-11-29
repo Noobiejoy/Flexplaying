@@ -11,6 +11,7 @@ import { isValidTimeZone, normalizeHHMM } from "@/lib/schedule/slots";
 import { adminClient } from "@/lib/supabase/admin";
 import { WordPressClient } from "@/lib/wordpress/client";
 import { normalizeSiteUrl, isSafePublicHttpUrl } from "@/lib/wordpress/url";
+import { syncByline } from "@/lib/wordpress/byline";
 import { serverAi } from "@/lib/pipeline/server-deps";
 import { verifyModel } from "@/lib/ai/openrouter";
 import { env } from "@/lib/env";
@@ -251,6 +252,38 @@ export async function testWordPressConnection(fd: FormData) {
     } catch (e) {
       await db.from("wordpress_connections").update({ status: "error", last_tested_at: new Date().toISOString(), last_error: safeMessage(e) }).eq("workspace_id", id);
       throw e;
+    }
+  });
+}
+
+const bylineSchema = z.object({
+  byline_name: z.string().trim().max(80).refine((v) => v === "" || v.length >= 2, "Name must be at least 2 characters"),
+  byline_bio: z.string().trim().max(600),
+});
+
+/** Save the byline, then apply it to the WordPress account straight away (it is also re-applied on every publish). */
+export async function updateByline(fd: FormData) {
+  await guarded(`${S}#byline`, async () => {
+    const id = wsId(fd);
+    const { user } = await requireRole(id, "owner");
+    const v = bylineSchema.parse({ byline_name: fd.get("byline_name") ?? "", byline_bio: fd.get("byline_bio") ?? "" });
+    const db = adminClient();
+    const { error } = await db.from("workspace_settings").update({ byline_name: v.byline_name || null, byline_bio: v.byline_bio }).eq("workspace_id", id);
+    if (error) throw new Error(`Database error: ${error.message}`);
+    await audit(user.id, id, "byline.update", { byline_name: v.byline_name || null });
+    if (!v.byline_name) return "Byline cleared. WordPress keeps whatever name the account has now.";
+    const { data: conn } = await db.from("wordpress_connections").select("*").eq("workspace_id", id).maybeSingle();
+    const { data: sec } = await db.from("workspace_secrets").select("ciphertext").eq("workspace_id", id).eq("kind", "wordpress_app_password").maybeSingle();
+    if (!conn || !sec) return `Byline saved as "${v.byline_name}". It will be applied once WordPress is connected.`;
+    const { decryptSecret } = await import("@/lib/crypto/secrets");
+    const client = new WordPressClient({ siteUrl: conn.site_url, username: conn.username, appPassword: decryptSecret(sec.ciphertext, `${id}:wordpress_app_password`, serverKeyRing()) });
+    try {
+      const changed = await syncByline(client, { name: v.byline_name, bio: v.byline_bio });
+      return changed
+        ? `Byline saved. WordPress now shows "${changed.to}" (was "${changed.from}") on every article from ${conn.username}${changed.bio ? ", with the new bio" : ""}.`
+        : `Byline saved. WordPress already shows "${v.byline_name}".`;
+    } catch (e) {
+      return `Byline saved, but WordPress could not be updated yet (${safeMessage(e)}). It will be retried on the next publish.`;
     }
   });
 }

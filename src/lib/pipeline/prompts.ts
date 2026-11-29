@@ -318,6 +318,8 @@ export interface WriterInput {
   minWords: number;
   maxWords: number;
   siteName: string;
+  /** The site's most-used tags; the writer should pick from these first. */
+  existingTags?: string[];
   revisionNotes?: string[];
 }
 
@@ -351,7 +353,9 @@ export function writerPrompt(w: WriterInput) {
       "- Open with a 1-2 sentence direct answer: what happened, who, when. Then why it matters, who is affected, and what happens next where the evidence supports it.",
       "- Use descriptive H2/H3 headings. Explain unfamiliar terms briefly.",
       "- Link 1-3 key claims to their source URL (from SOURCES only). Do NOT add links to other site articles, a related-articles section, a sources section or an FAQ section to body_html; those are appended automatically.",
-      "- headline ≤ 110 chars; seo_title 30-60 chars including the primary keyword; meta_description 120-155 chars; excerpt 1-2 sentences; slug lowercase-hyphenated ≤ 8 words; 3-6 tags; image_alt describes the thumbnail concept; image_brief describes an original editorial illustration for the story (no logos, no copyrighted characters, no text).",
+      "- headline ≤ 110 chars; seo_title 30-60 chars including the primary keyword; meta_description 120-155 chars; excerpt 1-2 sentences; slug lowercase-hyphenated ≤ 8 words; image_alt describes the thumbnail concept; image_brief describes an original editorial illustration for the story (no logos, no copyrighted characters, no text).",
+      `- tags: 2-4 tags. Prefer tags from EXISTING SITE TAGS whenever one fits. Otherwise use the exact name of the story's main anime, game, team, studio or franchise. Never use generic tags such as "${CATEGORY_LABEL[w.category]}", "News", "${CATEGORY_LABEL[w.category]} News", "Announcements" or "Release Date".`,
+      ...(w.existingTags?.length ? [`  EXISTING SITE TAGS: ${w.existingTags.join(", ")}`] : []),
       "- faq: 0-4 questions ONLY if they add genuine value and are answered by confirmed claims; otherwise an empty array.",
       ...(w.revisionNotes?.length ? ["", "REVISION REQUIRED — fix these issues from the previous draft:", ...w.revisionNotes.map((n) => `- ${n}`)] : []),
       "",

@@ -1,5 +1,5 @@
 import { nowMs } from "@/lib/dashboard/time";
-import { checkModels, disconnectWordPress, saveWebhook, saveWordPressConnection, testWordPressConnection, updateCategoryMap, updateEditorial, updateGeneral, updateModels, updatePublishingMode, updateSchedule } from "@/app/actions/settings";
+import { checkModels, disconnectWordPress, saveWebhook, saveWordPressConnection, testWordPressConnection, updateByline, updateCategoryMap, updateEditorial, updateGeneral, updateModels, updatePublishingMode, updateSchedule } from "@/app/actions/settings";
 import { createInvitation, revokeInvitation, updateMember } from "@/app/actions/members";
 import { Flash } from "@/components/flash";
 import { Badge, Button, Card, Field, Notice, PageHeader, Table } from "@/components/ui";
@@ -92,6 +92,21 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           </div>
           {!health.encryption && <div className="mt-3"><Notice tone="warn">CREDENTIALS_ENCRYPTION_KEY is not set, so WordPress credentials can&apos;t be saved.</Notice></div>}
           {health.mock && <div className="mt-3"><Notice tone="warn">Mock WordPress mode is on (development only). Nothing is sent to your real site.</Notice></div>}
+        </Section>
+
+        <Section id="byline" title="Byline" subtitle="The author name shown on every article. EditorialOS sets it on the WordPress account it publishes through, so old and new articles from that account all show it.">
+          <form action={updateByline} className="grid gap-3 md:grid-cols-3">
+            <Hidden ws={ws} />
+            <Field label="Author name" hint={s?.byline_name ? `Articles show "${s.byline_name}".` : "Not set: WordPress shows the account's current name."}>
+              <input className="field" name="byline_name" defaultValue={s?.byline_name ?? ""} placeholder="e.g. Joy Mukhopadhyay" maxLength={80} disabled={dis} />
+            </Field>
+            <div className="md:col-span-2">
+              <Field label="Author bio (optional)" hint="Shown in the About Author box under each article. Leave blank to keep the bio already in WordPress.">
+                <textarea className="field min-h-[72px]" name="byline_bio" defaultValue={s?.byline_bio ?? ""} maxLength={600} placeholder="Two or three sentences: who you are and what you cover." disabled={dis} />
+              </Field>
+            </div>
+            {isOwner && <div className="md:col-span-3"><Button>Save byline</Button></div>}
+          </form>
         </Section>
 
         <div className="grid gap-6 xl:grid-cols-2">

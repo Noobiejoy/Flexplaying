@@ -1,7 +1,9 @@
 import { isTargeted } from "./effort";
 import { jsonLdScript, buildNewsArticle, validateNewsArticle } from "@/lib/editorial/schema";
 import { CATEGORY_LABEL } from "@/lib/editorial/categories";
-import { WpError, type WordPressApi, type WpPostSummary } from "@/lib/wordpress/types";
+import { WpError, type WordPressApi, type WpPostSummary, type WpTerm } from "@/lib/wordpress/types";
+import { syncByline } from "@/lib/wordpress/byline";
+import { chooseTags, tagCandidates } from "@/lib/editorial/tags";
 import type { StageContext, StageResult } from "../context";
 import { StageError } from "../context";
 import type { ArticleRecord } from "../types";
@@ -120,14 +122,35 @@ export async function publishStage(sc: StageContext): Promise<StageResult> {
     throw new StageError("media_missing", "Featured image is not ready; refusing to auto-publish without it", false);
   }
   const categoryId = await resolveCategory(sc, wp, article);
-  const tagIds: number[] = [];
-  for (const t of article.tags.slice(0, 6)) {
+  // Tags: reuse the site's existing tags; a new one only for the story's own subject.
+  const skipBadTag = <T,>(fn: (name: string) => Promise<T>) => async (name: string): Promise<T | null> => {
     try {
-      tagIds.push((await wp.ensureTag(t)).id);
+      return await fn(name);
     } catch (e) {
-      if (e instanceof WpError && !e.transient) await sc.log("warning", `Tag "${t}" skipped: ${e.message}`);
-      else throw e;
+      if (e instanceof WpError && !e.transient) {
+        await sc.log("warning", `Tag "${name}" skipped: ${e.message}`);
+        return null;
+      }
+      throw e;
     }
+  };
+  const picked = await chooseTags<WpTerm | null>(
+    tagCandidates(article.tags, { category: article.category, entities: article.entities, headline: article.headline }),
+    skipBadTag((n) => wp.findTag(n)),
+    skipBadTag((n) => wp.ensureTag(n)),
+  );
+  const tagIds = [...new Set(picked.tags.filter((t): t is WpTerm => Boolean(t)).map((t) => t.id))];
+  if (picked.created.length || picked.dropped.length) {
+    await sc.log("info", `Tags: ${tagIds.length} used${picked.created.length ? `, new: ${picked.created.join(", ")}` : ""}${picked.dropped.length ? `; left out: ${picked.dropped.join(", ")}` : ""}`);
+  }
+
+  // Byline: the account we publish through shows the workspace's byline.
+  try {
+    const changed = await syncByline(wp, { name: ws.settings.byline_name, bio: ws.settings.byline_bio });
+    if (changed) await sc.log("info", `Author name on WordPress set to "${changed.to}" (was "${changed.from}")`);
+  } catch (e) {
+    if (e instanceof WpError && !e.transient) await sc.log("warning", `Could not update the WordPress author name: ${e.message}`);
+    else throw e;
   }
 
   // SEO metadata: written through the plugin's own mechanism where one exists, then verified.
@@ -211,7 +234,8 @@ export async function publishStage(sc: StageContext): Promise<StageResult> {
     imageUrl: imageRow?.wp_source_url ?? null,
     datePublished: readBack.dateGmt ?? deps.now().toISOString(),
     dateModified: readBack.modifiedGmt ?? deps.now().toISOString(),
-    authorName: ws.workspaceName,
+    authorName: ws.settings.byline_name || ws.workspaceName,
+    authorIsPerson: Boolean(ws.settings.byline_name),
     publisherName: site.name || ws.workspaceName,
     section: CATEGORY_LABEL[article.category],
     keywords: [article.primary_keyword, ...article.secondary_keywords],

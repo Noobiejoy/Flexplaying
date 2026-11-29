@@ -5,6 +5,7 @@ import {
   type WpMedia,
   type WpPostInput,
   type WpPostSummary,
+  type WpProfileUpdate,
   type WpSiteInfo,
   type WpTerm,
   type WpUserInfo,
@@ -20,6 +21,9 @@ export class MockWordPress implements WordPressApi {
   posts: (WpPostSummary & { categories: number[]; tags: number[]; meta?: Record<string, string> })[] = [];
   media: WpMedia[] = [];
   tags: WpTerm[] = [];
+  /** Profile of the signed-in account; updateMe writes here. */
+  profile = { id: 1, name: "editor", first_name: "", last_name: "", nickname: "editor", description: "" };
+  profileUpdates = 0;
   categories: WpTerm[] = [
     { id: 11, name: "Anime", slug: "anime" },
     { id: 12, name: "Gaming", slug: "gaming" },
@@ -76,7 +80,25 @@ export class MockWordPress implements WordPressApi {
 
   async me(): Promise<WpUserInfo> {
     this.guard("me");
-    return { id: 1, name: "editor", roles: ["editor"], capabilities: { publish_posts: true, upload_files: true, edit_posts: true } };
+    return { id: this.profile.id, name: this.profile.name, description: this.profile.description, roles: ["editor"], capabilities: { publish_posts: true, upload_files: true, edit_posts: true } };
+  }
+
+  async updateMe(fields: WpProfileUpdate): Promise<WpUserInfo> {
+    this.guard("updateMe");
+    this.profile = { ...this.profile, ...fields };
+    this.profileUpdates++;
+    return this.me();
+  }
+
+  async findTag(name: string) {
+    this.guard("findTag");
+    return this.tags.find((t) => t.name.toLowerCase() === name.trim().toLowerCase()) ?? null;
+  }
+
+  async listPopularTags(limit: number) {
+    this.guard("listPopularTags");
+    const used = (id: number) => this.posts.filter((p) => p.tags.includes(id)).length;
+    return this.tags.map((t) => ({ ...t, count: used(t.id) })).filter((t) => t.count > 0).sort((a, b) => b.count - a.count).slice(0, limit);
   }
 
   async listCategories() {

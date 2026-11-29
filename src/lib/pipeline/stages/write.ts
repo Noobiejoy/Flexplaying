@@ -200,6 +200,7 @@ export async function writeStage(sc: StageContext): Promise<StageResult> {
     minWords: ws.settings.target_words_min,
     maxWords: ws.settings.target_words_max,
     siteName: ws.workspaceName,
+    existingTags: await popularTags(sc),
   };
   const composeCtx = {
     sources: sourceList,
@@ -238,7 +239,8 @@ export async function writeStage(sc: StageContext): Promise<StageResult> {
     imageUrl: null,
     datePublished: nowIso,
     dateModified: nowIso,
-    authorName: ws.workspaceName,
+    authorName: ws.settings.byline_name || ws.workspaceName,
+    authorIsPerson: Boolean(ws.settings.byline_name),
     publisherName: ws.workspaceName,
     section: CATEGORY_LABEL[cand.category],
     keywords: [final.primaryKeyword, ...final.secondaryKeywords],
@@ -289,4 +291,15 @@ export async function writeStage(sc: StageContext): Promise<StageResult> {
     message: `Drafted "${final.headline}" (${final.seo.wordCount} words${revised ? ", revised once" : ""})`,
     detail: { seo_errors: final.seo.errors, seo_warnings: final.seo.warnings, originality: final.originality.maxSourceOverlap, internal_links: final.internalLinks.length, removed_links: final.removedLinks, text: stripHtml(final.bodyHtml).slice(0, 280) },
   };
+}
+
+/** The site's most-used tags, for the writer to reuse. Best effort: never fails the stage. */
+async function popularTags(sc: StageContext): Promise<string[]> {
+  if (!sc.ws.wp) return [];
+  try {
+    const wp = await sc.wp();
+    return (await wp.listPopularTags(40)).filter((t) => t.count >= 2).map((t) => t.name);
+  } catch {
+    return [];
+  }
 }

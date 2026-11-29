@@ -46,8 +46,17 @@ export interface WpSiteInfo {
 export interface WpUserInfo {
   id: number;
   name: string;
+  description?: string;
   roles: string[];
   capabilities: Record<string, boolean>;
+}
+
+export interface WpProfileUpdate {
+  name: string;
+  first_name: string;
+  last_name: string;
+  nickname: string;
+  description?: string;
 }
 
 export interface ListPostsOptions {
@@ -65,6 +74,12 @@ export interface WordPressApi {
   me(): Promise<WpUserInfo>;
   listCategories(): Promise<WpTerm[]>;
   ensureTag(name: string): Promise<WpTerm>;
+  /** An existing tag with exactly this name (case-insensitive), or null. Never creates one. */
+  findTag(name: string): Promise<WpTerm | null>;
+  /** The site's most-used tags, most used first. */
+  listPopularTags(limit: number): Promise<(WpTerm & { count: number })[]>;
+  /** Update the profile of the account EditorialOS signs in as. */
+  updateMe(fields: WpProfileUpdate): Promise<WpUserInfo>;
   listPosts(opts: ListPostsOptions): Promise<WpPostSummary[]>;
   getPost(id: number): Promise<WpPostSummary | null>;
   findPostsBySlug(slug: string): Promise<WpPostSummary[]>;

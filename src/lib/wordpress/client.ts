@@ -5,6 +5,7 @@ import {
   type WpMedia,
   type WpPostInput,
   type WpPostSummary,
+  type WpProfileUpdate,
   type WpSiteInfo,
   type WpTerm,
   type WpUserInfo,
@@ -67,6 +68,16 @@ function mapMedia(m: Json): WpMedia {
     sourceUrl: str(m.source_url),
     mimeType: str(m.mime_type),
     altText: str(m.alt_text),
+  };
+}
+
+function userInfo(d: Json): WpUserInfo {
+  return {
+    id: Number(d.id),
+    name: str(d.name),
+    description: str(d.description),
+    roles: Array.isArray(d.roles) ? (d.roles as string[]) : [],
+    capabilities: (d.capabilities ?? {}) as Record<string, boolean>,
   };
 }
 
@@ -155,12 +166,25 @@ export class WordPressClient implements WordPressApi {
   async me(): Promise<WpUserInfo> {
     const { data } = await this.request("GET", "/wp/v2/users/me", { query: { context: "edit" } });
     const d = (data ?? {}) as Json;
-    return {
-      id: Number(d.id),
-      name: str(d.name),
-      roles: Array.isArray(d.roles) ? (d.roles as string[]) : [],
-      capabilities: (d.capabilities ?? {}) as Record<string, boolean>,
-    };
+    return userInfo(d);
+  }
+
+  async updateMe(fields: WpProfileUpdate): Promise<WpUserInfo> {
+    const { data } = await this.request("POST", "/wp/v2/users/me", { query: { context: "edit" }, json: fields });
+    return userInfo((data ?? {}) as Json);
+  }
+
+  async findTag(name: string): Promise<WpTerm | null> {
+    const clean = name.trim().slice(0, 60);
+    if (!clean) return null;
+    const { data } = await this.request("GET", "/wp/v2/tags", { query: { search: clean, per_page: 20, _fields: "id,name,slug" } });
+    const found = (Array.isArray(data) ? (data as Json[]) : []).find((t) => decodeEntities(str(t.name)).toLowerCase() === clean.toLowerCase());
+    return found ? { id: Number(found.id), name: decodeEntities(str(found.name)), slug: str(found.slug) } : null;
+  }
+
+  async listPopularTags(limit: number): Promise<(WpTerm & { count: number })[]> {
+    const { data } = await this.request("GET", "/wp/v2/tags", { query: { orderby: "count", order: "desc", hide_empty: "true", per_page: Math.min(100, limit), _fields: "id,name,slug,count" } });
+    return (Array.isArray(data) ? (data as Json[]) : []).map((t) => ({ id: Number(t.id), name: decodeEntities(str(t.name)), slug: str(t.slug), count: Number(t.count) || 0 }));
   }
 
   private async paginate(path: string, query: Record<string, string | number | undefined>, maxPages: number): Promise<Json[]> {
